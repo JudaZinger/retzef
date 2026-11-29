@@ -641,8 +641,8 @@ function setPct(v){pctCur=Math.min(100,v);$('#pct').textContent=Math.floor(pctCu
 function pctTo(t){setPct(Math.max(pctCur,pctTarget));pctTarget=t;clearInterval(pctT);if(t>=100){setPct(100);return}pctT=setInterval(()=>{if(pctCur<pctTarget-.3)setPct(pctCur+(pctTarget-pctCur)*.03)},250)}
 function pctReset(){clearInterval(pctT);pctTarget=0;setPct(0);$('#pbar').style.background=''}
 let stepT;function step(label,t){if(t!=null)pctTo(t);clearInterval(stepT);const ul=$('#steps');const prev=ul.lastElementChild;if(prev){prev.classList.remove('on');prev.classList.add('done')}const li=document.createElement('li');li.className='on';li.innerHTML='<i></i><span></span><small class="el"></small>';li.children[1].textContent=label;ul.appendChild(li);const t0=Date.now();stepT=setInterval(()=>{if(!li.classList.contains('on')){clearInterval(stepT);return}const s=Math.round((Date.now()-t0)/1000);if(s>=3)li.querySelector('.el').textContent=s+(LANG==='en'?'s':' שנ׳')},1000)}
-function updateMode(){$('#mode').textContent=AI.key?T('הקוד נשמר רק במכשיר הזה.'):''}
-function updateConn(){const b=$('#conn');b.classList.toggle('ok',!!AI.key);b.innerHTML=AI.key?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+T('ה-AI מחובר')+'</span>':'';b.classList.toggle('hidden',!AI.key);updateMode()}
+function updateMode(){$('#mode').textContent=AI.key&&!AI.builtin?T('הקוד נשמר רק במכשיר הזה.'):''}
+function updateConn(){const b=$('#conn');b.classList.toggle('ok',!!AI.key);b.innerHTML=AI.key?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+T('ה-AI מחובר')+'</span>':'';b.classList.toggle('hidden',!AI.key||!!AI.builtin);updateMode()}
 function cstep(n){[1,2,3].forEach(i=>{const li=$('#cs'+i);if(!li)return;li.classList.toggle('on',i===n);li.classList.toggle('done',i<n)})}
 function cmsg(t,c){const m=$('#cmsg');if(!m)return;m.textContent=t;m.className='note '+(c||'')}
 function stepsHTML(){const b=x=>`<bdi>${x}</bdi>`;return`<ol class="cs">
@@ -795,7 +795,9 @@ function applyLang(){
  renderGate();
 }
 $('#lang').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;LANG=b.dataset.l;try{localStorage.setItem('retzef.lang',LANG)}catch(err){}applyLang()});
-applyLang();
+const BUILTIN={key:''};
+async function loadBuiltin(){try{const r=await fetch('key.txt',{cache:'no-store'});if(r.ok){const t=(await r.text()).trim();if(/^[A-Za-z0-9_\-.]{20,}$/.test(t))BUILTIN.key=t}}catch(e){}}
+Promise.race([loadBuiltin(),sleep(3000)]).then(()=>{if(!AI.key&&BUILTIN.key){AI.key=BUILTIN.key;AI.builtin=true;AI._m=null}applyLang()});
 }
 </script>
 </body>
