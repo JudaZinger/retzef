@@ -86,6 +86,8 @@ textarea{width:100%;min-height:110px;margin-top:8px;border-radius:16px;backgroun
 .steps i{width:22px;height:22px;border-radius:50%;border:2px solid #3a3a3c;flex:none}
 .steps li.on{color:var(--ink)}
 .steps li.on i{border-color:var(--acc);border-top-color:transparent;animation:spin .8s linear infinite}
+.prog{margin-top:14px}#pct{display:block;font-size:48px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.pbar{display:block;height:6px;border-radius:3px;background:#2c2c2e;overflow:hidden;margin-top:14px}.pbar i{display:block;height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .25s linear}
 .steps .el{color:var(--mute);font-size:14px;margin-inline-start:auto;font-variant-numeric:tabular-nums}
 .steps li.fail i{background:var(--bad);border-color:var(--bad)}
 .bfail{margin-top:24px}.bfail p{color:#ffb4ae;font-size:16px;margin:0}
@@ -218,6 +220,7 @@ textarea{width:100%;min-height:110px;margin-top:8px;border-radius:16px;backgroun
  <section id="build" class="screen build hidden">
   <div class="brand" data-t>רצף</div>
   <h1 class="title" data-t>בונה לך פיד</h1>
+  <div class="prog"><b id="pct">0%</b><span class="pbar"><i id="pbar"></i></span></div>
   <ul class="steps" id="steps"></ul>
  </section>
 
@@ -633,7 +636,11 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.id==
 /* ---------- ui plumbing ---------- */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1500)}
 function show(id){['onb','build','feedwrap'].forEach(x=>$('#'+x).classList.toggle('hidden',x!==id))}
-let stepT;function step(label){clearInterval(stepT);const ul=$('#steps');const prev=ul.lastElementChild;if(prev){prev.classList.remove('on');prev.classList.add('done')}const li=document.createElement('li');li.className='on';li.innerHTML='<i></i><span></span><small class="el"></small>';li.children[1].textContent=label;ul.appendChild(li);const t0=Date.now();stepT=setInterval(()=>{if(!li.classList.contains('on')){clearInterval(stepT);return}const s=Math.round((Date.now()-t0)/1000);if(s>=3)li.querySelector('.el').textContent=s+(LANG==='en'?'s':' שנ׳')},1000)}
+let pctCur=0,pctTarget=0,pctT;
+function setPct(v){pctCur=Math.min(100,v);$('#pct').textContent=Math.floor(pctCur)+'%';$('#pbar').style.width=pctCur+'%'}
+function pctTo(t){setPct(Math.max(pctCur,pctTarget));pctTarget=t;clearInterval(pctT);if(t>=100){setPct(100);return}pctT=setInterval(()=>{if(pctCur<pctTarget-.3)setPct(pctCur+(pctTarget-pctCur)*.03)},250)}
+function pctReset(){clearInterval(pctT);pctTarget=0;setPct(0);$('#pbar').style.background=''}
+let stepT;function step(label,t){if(t!=null)pctTo(t);clearInterval(stepT);const ul=$('#steps');const prev=ul.lastElementChild;if(prev){prev.classList.remove('on');prev.classList.add('done')}const li=document.createElement('li');li.className='on';li.innerHTML='<i></i><span></span><small class="el"></small>';li.children[1].textContent=label;ul.appendChild(li);const t0=Date.now();stepT=setInterval(()=>{if(!li.classList.contains('on')){clearInterval(stepT);return}const s=Math.round((Date.now()-t0)/1000);if(s>=3)li.querySelector('.el').textContent=s+(LANG==='en'?'s':' שנ׳')},1000)}
 function updateMode(){$('#mode').textContent=AI.key?T('הקוד נשמר רק במכשיר הזה.'):''}
 function updateConn(){const b=$('#conn');b.classList.toggle('ok',!!AI.key);b.innerHTML=AI.key?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+T('ה-AI מחובר')+'</span>':'';b.classList.toggle('hidden',!AI.key);updateMode()}
 function cstep(n){[1,2,3].forEach(i=>{const li=$('#cs'+i);if(!li)return;li.classList.toggle('on',i===n);li.classList.toggle('done',i<n)})}
@@ -701,6 +708,7 @@ try{const t=localStorage.getItem('retzef.topic');if(t)$('#topic').value=t}catch(
 /* ---------- start ---------- */
 $('#f').addEventListener('submit',e=>{e.preventDefault();start()});
 function failBuild(msg,rekey){
+ clearInterval(pctT);$('#pbar').style.background='var(--bad)';
  const li=$('#steps').lastElementChild;if(li){li.classList.remove('on');li.classList.add('fail')}
  const box=document.createElement('div');box.className='bfail';box.innerHTML='<p></p><div class="btns"><button type="button" id="bback">'+T('חזור')+'</button><button type="button" id="bretry" class="pri">'+T('נסה שוב')+'</button></div>';
  box.querySelector('p').textContent=msg;$('#steps').after(box);
@@ -713,15 +721,15 @@ async function start(){
  if(!topic&&!text){$('#topic').focus();toast(T('כתוב נושא או העלה חומר'));return}
  try{localStorage.setItem('retzef.topic',topic)}catch(err){}
  if(!AI.key){renderGate();return}
- Object.assign(G,fresh());feed.innerHTML='';cur=null;curIdx=0;$('#steps').innerHTML='';
+ Object.assign(G,fresh());feed.innerHTML='';cur=null;curIdx=0;$('#steps').innerHTML='';pctReset();
  G.tid='t'+Date.now();G.lang=LANG;
  G.mode=AI.key?'ai':(text?'extract':'demo');
  show('build');
  if(text){
-  step(T('מפרק לקטעים לפי כותרות'));await sleep(250);G.chunks=chunkText(text);G.docTok=Math.round(text.length/3.6);
-  step(T('בונה אינדקס חיפוש')+' · '+G.chunks.length);await sleep(250);G.idx=buildIndex(G.chunks);
+  step(T('מפרק לקטעים לפי כותרות'),12);await sleep(250);G.chunks=chunkText(text);G.docTok=Math.round(text.length/3.6);
+  step(T('בונה אינדקס חיפוש')+' · '+G.chunks.length,20);await sleep(250);G.idx=buildIndex(G.chunks);
  }
- step(G.mode==='ai'&&text?T('ממפה מושגים מתוך תוכן העניינים'):T('ממפה מושגים'));
+ step(G.mode==='ai'&&text?T('ממפה מושגים מתוך תוכן העניינים'):T('ממפה מושגים'),text?58:52);
  let ok=false,mapErr=null;
  if(G.mode==='ai'){
   try{const m=await ask(mapPrompt(topic),'default');if(m&&Array.isArray(m.concepts)&&m.concepts.length>=2){setConcepts(m.concepts,m.title||topic);ok=true}}
@@ -731,12 +739,12 @@ async function start(){
  }else await sleep(300);
  if(!ok&&G.mode==='extract')setConcepts(extractConcepts(),topic||G.chunks[0].head||T('החומר שלך'));
  if(!G.concepts.length){failBuild(T('לא מצאתי מספיק תוכן בחומר.'));return}
- step(T('מכין את הכרטיסים הראשונים'));
+ step(T('מכין את הכרטיסים הראשונים'),95);
  introduce();
  const first=G.pending.get(G.concepts[0].id);
  if(first)await Promise.race([first,sleep(30000)]);else await sleep(300);
  if(G.mode==='ai'&&!G.pool.length){failBuild(errText(G.lastErr),G.lastErr&&G.lastErr.code==='bad_key');return}
- step(T('מוכן'));await sleep(250);
+ step(T('מוכן'),100);await sleep(400);
  $('#feedwrap').dir=G.lang==='en'?'ltr':'rtl';G.live=true;show('feedwrap');appendMore();feed.scrollTop=0;saveCurrent();
 }
 try{AI.key=localStorage.getItem('retzef.key')||''}catch(err){}
